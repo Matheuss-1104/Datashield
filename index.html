@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DataShield: Operação Banco de Dados — Edição SQL</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- sql.js (SQLite compilado em WebAssembly) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #000000;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Animação pulsante suave na tela preta inicial */
+    @keyframes pulsePrompt {
+      0%, 100% {
+        opacity: 0.35;
+        transform: translateY(0px);
+      }
+      50% {
+        opacity: 1;
+        transform: translateY(-4px);
+      }
+    }
+
+    .animate-pulse-prompt {
+      animation: pulsePrompt 2.2s ease-in-out infinite;
+    }
+
+    /* Padrão de fundo azul escuro com termos e ícones de Banco de Dados */
+    .db-blueprint-bg {
+      background-color: #0B192C;
+      background-image: 
+        radial-gradient(circle at 20% 25%, rgba(30, 58, 138, 0.45) 0%, transparent 50%),
+        radial-gradient(circle at 80% 75%, rgba(23, 37, 84, 0.55) 0%, transparent 50%),
+        linear-gradient(to right, rgba(7, 16, 30, 0.65) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(7, 16, 30, 0.65) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+
+    /* Scrollbar personalizada */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #07101E;
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1E3A8A;
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #FACC15;
+    }
+
+    /* Efeito de cursor piscando no terminal */
+    @keyframes blinkCursor {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .cursor-blink {
+      animation: blinkCursor 1s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-yellow-400 selection:text-slate-950">
+
+  <!-- =====================================================================
+       1. TELA DE ENTRADA (SPLASH SCREEN - FUNDO 100% PRETO)
+  ====================================================================== -->
+  <section id="screen-splash" class="fixed inset-0 z-50 bg-black flex flex-col items-center justify-between p-8 cursor-pointer select-none transition-opacity duration-700">
+    <!-- Espaçador superior -->
+    <div class="w-full flex justify-between items-center text-xs text-slate-600 font-mono-code">
+      <span>IFNMG • BANCO DE DADOS II</span>
+      <span id="sqlite-status-badge" class="text-slate-500">Inicializando motor SQLite...</span>
+    </div>
+
+    <!-- Centro discreto com ícone minimalista de escudo/servidor -->
+    <div class="flex flex-col items-center text-center my-auto">
+      <div class="w-20 h-20 rounded-2xl border border-slate-800 bg-slate-950/80 flex items-center justify-center mb-6 shadow-2xl">
+        <svg class="w-10 h-10 text-yellow-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+          <ellipse cx="12" cy="9" rx="4" ry="1.5"/>
+          <path d="M8 9v3c0 .83 1.79 1.5 4 1.5s4-.67 4-1.5V9"/>
+          <path d="M8 12v3c0 .83 1.79 1.5 4 1.5s4-.67 4-1.5v-3"/>
+        </svg>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-widest text-slate-200 uppercase">
+        DataShield
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-500 font-mono-code mt-2">
+        SISTEMA DE DEFESA & AUDITORIA SQL
+      </p>
+    </div>
+
+    <!-- Mensagem na parte inferior pulsando suavemente -->
+    <div class="pb-8 sm:pb-12 text-center">
+      <p class="animate-pulse-prompt text-base sm:text-xl font-semibold tracking-wider text-yellow-400">
+        Pressione qualquer botão para jogar
+      </p>
+      <p class="text-xs text-slate-600 mt-2">
+        (Pressione qualquer tecla ou clique na tela)
+      </p>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       2. MENU PRINCIPAL (FUNDO AZUL ESCURO + BOTÕES AMARELOS)
+  ====================================================================== -->
+  <section id="screen-menu" class="hidden min-h-screen w-full db-blueprint-bg relative overflow-hidden flex-col items-center justify-center p-6">
+    <!-- Decoração de fundo sutil em azul mais escuro (#07101E) com termos SQL e ícones -->
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden select-none opacity-45 font-mono-code font-bold text-[#07101E]">
+      <span class="absolute top-8 left-8 text-3xl sm:text-5xl">SELECT * FROM</span>
+      <span class="absolute top-24 right-12 text-2xl sm:text-4xl">PRIMARY KEY</span>
+      <span class="absolute top-1/3 left-10 text-2xl sm:text-4xl">INNER JOIN</span>
+      <span class="absolute top-1/2 right-10 text-3xl sm:text-5xl">FOREIGN KEY</span>
+      <span class="absolute bottom-28 left-14 text-2xl sm:text-4xl">GROUP BY • HAVING</span>
+      <span class="absolute bottom-12 right-16 text-3xl sm:text-5xl">INSERT INTO</span>
+      <span class="absolute top-16 left-1/2 -translate-x-1/2 text-xl sm:text-3xl">UPDATE • DELETE • WHERE</span>
+      <!-- Ícones SVG de Servidores / Computadores no fundo -->
+      <svg class="absolute bottom-16 left-1/3 w-28 h-28 text-[#07101E]" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="3" y="3" width="18" height="6" rx="1.5"/>
+        <rect x="3" y="11" width="18" height="6" rx="1.5"/>
+        <circle cx="7" cy="6" r="1" fill="#0B192C"/>
+        <circle cx="7" cy="14" r="1" fill="#0B192C"/>
+      </svg>
+      <svg class="absolute top-36 left-1/4 w-24 h-24 text-[#07101E]" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M4 5a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm4 14h8v2H8v-2z"/>
+      </svg>
+    </div>
+
+    <!-- Conteúdo Principal do Menu -->
+    <div class="relative z-10 max-w-2xl w-full flex flex-col items-center text-center bg-[#07101E]/75 backdrop-blur-md border border-blue-800/50 rounded-3xl p-8 sm:p-12 shadow-2xl">
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-950 border border-blue-700/60 text-blue-300 text-xs font-semibold tracking-wide mb-6">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+        <span>MOTOR SQLITE REAL ATIVO • 3 NÍVEIS • 12 MISSÕES</span>
+      </div>
+
+      <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
+        DATASHELD:<br/>
+        <span class="text-yellow-400">OPERAÇÃO BANCO DE DADOS</span>
+      </h1>
+
+      <p class="mt-4 text-sm sm:text-lg text-blue-200 font-medium">
+        Edição SQL — Investigação no Servidor Central
+      </p>
+
+      <p class="mt-3 text-xs sm:text-sm text-slate-400 max-w-lg">
+        Assuma o comando do terminal da <strong class="text-slate-200">TechNova Corp</strong>, investigue uma invasão cibernética e proteja os dados executando consultas e comandos SQL reais.
+      </p>
+
+      <!-- Botões Amarelos (#FACC15) empilhados conforme solicitado -->
+      <div class="mt-9 w-full max-w-xs flex flex-col gap-4">
+        <button id="btn-menu-play" type="button"
+          class="w-full py-4 px-8 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#0F172A] font-black text-lg sm:text-xl tracking-wider shadow-lg shadow-yellow-500/20 transition-all cursor-pointer flex items-center justify-center gap-3">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5v14l11-7z"/>
+          </svg>
+          JOGAR
+        </button>
+
+        <button id="btn-menu-manual" type="button"
+          class="w-full py-4 px-8 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#0F172A] font-black text-lg sm:text-xl tracking-wider shadow-lg shadow-yellow-500/20 transition-all cursor-pointer flex items-center justify-center gap-3">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+          </svg>
+          MANUAL
+        </button>
+      </div>
+
+      <div class="mt-8 pt-5 border-t border-blue-900/50 w-full flex flex-wrap justify-between items-center gap-2 text-xs text-blue-300/70">
+        <span>Disciplina: Banco de Dados II — IFNMG</span>
+        <span>Formato: Jogo Plugado (SQLite Web)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       3. TELA DO MANUAL DE REGRAS (EDITAL COMPLETO)
+  ====================================================================== -->
+  <section id="screen-manual" class="hidden min-h-screen w-full db-blueprint-bg flex-col items-center justify-center p-4 sm:p-8">
+    <div class="max-w-4xl w-full bg-[#07101E]/95 border border-blue-700/60 rounded-3xl p-6 sm:p-10 shadow-2xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-blue-800/60">
+        <div>
+          <span class="text-xs font-mono-code uppercase tracking-widest text-yellow-400 font-bold">Documentação Oficial</span>
+          <h2 class="text-2xl sm:text-3xl font-black text-white mt-1">MANUAL DE REGRAS — DATASHIELD</h2>
+        </div>
+        <span class="px-3 py-1.5 rounded-xl bg-blue-900/60 border border-blue-700 text-blue-200 text-xs font-semibold self-start">
+          100% SQL Interativo
+        </span>
+      </div>
+
+      <!-- As 5 Seções Obrigatórias do Edital -->
+      <div class="mt-6 space-y-4 text-sm sm:text-base text-slate-200 max-h-[65vh] overflow-y-auto pr-2">
+        <!-- 1. Objetivo -->
+        <div class="p-4 rounded-2xl bg-blue-950/60 border border-blue-800/50">
+          <h3 class="font-bold text-yellow-400 text-base sm:text-lg flex items-center gap-2">
+            <span>1. Objetivo do Jogo</span>
+          </h3>
+          <p class="mt-1.5 text-slate-300 leading-relaxed">
+            Assumir o papel de <strong>Analista de Banco de Dados</strong> da empresa <em>TechNova Corp</em> para investigar uma invasão cibernética, identificar acessos suspeitos, corrigir registros adulterados e restaurar a segurança do servidor executando <strong>comandos SQL reais</strong> ao longo de 3 níveis progressivos.
+          </p>
+        </div>
+
+        <!-- 2. Número de Jogadores -->
+        <div class="p-4 rounded-2xl bg-blue-950/60 border border-blue-800/50">
+          <h3 class="font-bold text-yellow-400 text-base sm:text-lg">
+            2. Número de Jogadores
+          </h3>
+          <p class="mt-1.5 text-slate-300">
+            <strong>1 jogador (Individual)</strong> — Modo campanha investigativa com validação automática em tempo real.
+          </p>
+        </div>
+
+        <!-- 3. Como se Joga -->
+        <div class="p-4 rounded-2xl bg-blue-950/60 border border-blue-800/50">
+          <h3 class="font-bold text-yellow-400 text-base sm:text-lg">
+            3. Como se Joga
+          </h3>
+          <p class="mt-1.5 text-slate-300 leading-relaxed">
+            O jogo combina <strong>Visual Novel interativa</strong> com um <strong>Terminal SQLite real</strong>:
+          </p>
+          <ul class="mt-2 space-y-1.5 list-disc list-inside text-slate-300 text-sm">
+            <li>Leia os diálogos dos personagens (Diretora Helena, Chefe de Segurança Marcos e IA Sentinel) para entender o problema da narrativa.</li>
+            <li>Consulte o <strong>Dicionário de Dados (Esquema das Tabelas)</strong> na coluna direita para ver os nomes exatos das tabelas, colunas, Chaves Primárias (PK) e Chaves Estrangeiras (FK).</li>
+            <li>Digite comandos SQL reais (<code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>INNER JOIN</code>, <code>GROUP BY</code>, Subconsultas) no terminal e clique em <strong>EXECUTAR COMANDO</strong>.</li>
+            <li>Use o botão <strong>VER TABELAS</strong> a qualquer momento para inspecionar o conteúdo atual do banco de dados sem penalidade.</li>
+          </ul>
+        </div>
+
+        <!-- 4. Como Passar de Nível -->
+        <div class="p-4 rounded-2xl bg-blue-950/60 border border-blue-800/50">
+          <h3 class="font-bold text-yellow-400 text-base sm:text-lg">
+            4. Como Passar de Nível
+          </h3>
+          <p class="mt-1.5 text-slate-300 leading-relaxed">
+            A campanha possui <strong>3 níveis sequenciais</strong>, cada um abordando <strong>4 conceitos fundamentais</strong> de Banco de Dados em ordem crescente de dificuldade (totalizando 12 missões):
+          </p>
+          <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-[#07101E] border border-blue-800/60">
+              <strong class="text-yellow-300 block">Nível 1: Consultas (DQL)</strong>
+              SELECT/FROM, WHERE, Operadores Lógicos (AND/LIKE), ORDER BY & LIMIT.
+            </div>
+            <div class="p-2.5 rounded-xl bg-[#07101E] border border-blue-800/60">
+              <strong class="text-yellow-300 block">Nível 2: Manipulação (DML)</strong>
+              INSERT INTO & PK, UPDATE com WHERE, DELETE com WHERE, FOREIGN KEY.
+            </div>
+            <div class="p-2.5 rounded-xl bg-[#07101E] border border-blue-800/60">
+              <strong class="text-yellow-300 block">Nível 3: SQL Avançado</strong>
+              INNER JOIN, Agregação (COUNT), GROUP BY & HAVING, Subconsultas (IN).
+            </div>
+          </div>
+          <p class="mt-2 text-slate-300 text-sm">
+            É necessário concluir todas as 4 missões do nível atual para desbloquear automaticamente o nível seguinte.
+          </p>
+        </div>
+
+        <!-- 5. O que Acontece em Caso de Erro -->
+        <div class="p-4 rounded-2xl bg-blue-950/60 border border-blue-800/50">
+          <h3 class="font-bold text-yellow-400 text-base sm:text-lg">
+            5. O que Acontece em Caso de Erro
+          </h3>
+          <p class="mt-1.5 text-slate-300 leading-relaxed">
+            Se o comando SQL contiver erro de sintaxe, violar uma restrição (como Chave Primária duplicada ou Chave Estrangeira inválida) ou não retornar/alterar os dados esperados pela missão:
+          </p>
+          <ul class="mt-1.5 space-y-1 list-disc list-inside text-slate-300 text-sm">
+            <li>O terminal exibe a <strong>mensagem real do banco de dados SQLite</strong> explicando o motivo técnico do erro.</li>
+            <li>A <strong>Integridade do Servidor</strong> reduz em <strong>10%</strong> (caso chegue a 0%, o sistema reinicia a integridade automaticamente para você continuar aprendendo).</li>
+            <li>Você pode corrigir o código e tentar novamente imediatamente ou clicar em <strong>DICA</strong> sem perder seu progresso no nível!</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Botão Amarelo VOLTAR na parte inferior -->
+      <div class="mt-8 flex justify-center">
+        <button id="btn-manual-back" type="button"
+          class="py-3.5 px-12 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#0F172A] font-black text-base sm:text-lg tracking-wider shadow-lg shadow-yellow-500/20 transition-all cursor-pointer">
+          VOLTAR
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       4. TELA PRINCIPAL DO JOGO (VISUAL NOVEL + TERMINAL SQL + ESQUEMA)
+  ====================================================================== -->
+  <section id="screen-game" class="hidden min-h-screen w-full db-blueprint-bg flex-col">
+    <!-- BARRA SUPERIOR DE STATUS -->
+    <header class="w-full bg-[#07101E]/95 border-b border-blue-800/70 px-4 py-3 sticky top-0 z-30 backdrop-blur-md">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Título & Indicadores de Progresso -->
+        <div class="flex items-center gap-3 flex-wrap">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-yellow-400"></span>
+            <span class="font-black text-white tracking-wide text-sm sm:text-base">DATASHELD</span>
+          </div>
+
+          <span class="px-3 py-1 rounded-xl bg-blue-900/80 border border-blue-700 text-yellow-300 font-bold text-xs sm:text-sm">
+            NÍVEL <span id="hud-level">1</span>/3
+          </span>
+
+          <span class="px-3 py-1 rounded-xl bg-blue-950 border border-blue-800 text-blue-200 font-semibold text-xs sm:text-sm">
+            MISSÃO <span id="hud-mission">1</span>/4
+          </span>
+        </div>
+
+        <!-- Barra de Integridade do Servidor -->
+        <div class="flex items-center gap-3 flex-1 max-w-xs min-w-[200px]">
+          <span class="text-xs font-semibold text-slate-300 whitespace-nowrap">Integridade:</span>
+          <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+            <div id="hud-integrity-bar" class="h-full bg-emerald-400 transition-all duration-500" style="width: 100%;"></div>
+          </div>
+          <span id="hud-integrity-text" class="text-xs font-mono-code font-bold text-emerald-400 w-10 text-right">100%</span>
+        </div>
+
+        <!-- Botões de Ação Rápida (MANUAL & MENU) -->
+        <div class="flex items-center gap-2">
+          <button id="btn-game-manual" type="button"
+            class="px-3.5 py-2 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-extrabold text-xs tracking-wide shadow transition cursor-pointer">
+            MANUAL
+          </button>
+          <button id="btn-game-menu" type="button"
+            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs tracking-wide transition cursor-pointer">
+            MENU
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTEÚDO PRINCIPAL EM DUAS COLUNAS -->
+    <main class="max-w-7xl w-full mx-auto flex-1 p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- COLUNA ESQUERDA (7 cols): VISUAL NOVEL + TERMINAL SQL + SAÍDA -->
+      <div class="lg:col-span-7 flex flex-col gap-5">
+        
+        <!-- CAIXA DE VISUAL NOVEL (PERSONAGEM + DIÁLOGO + OBJETIVO) -->
+        <div class="bg-[#07101E]/95 border border-blue-700/70 rounded-3xl p-5 shadow-xl">
+          <div class="flex flex-col sm:flex-row gap-4 items-start">
+            <!-- Avatar Ilustrado em SVG -->
+            <div id="vn-avatar-container" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-blue-950 border-2 border-yellow-400/80 flex items-center justify-center shrink-0 overflow-hidden shadow-lg">
+              <!-- SVG injetado via JS conforme personagem -->
+            </div>
+
+            <!-- Balão de Fala Narrativa -->
+            <div class="flex-1">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <span id="vn-speaker-name" class="px-3 py-0.5 rounded-lg bg-yellow-400 text-slate-950 font-extrabold text-xs sm:text-sm tracking-wide">
+                  Diretora Helena
+                </span>
+                <span id="vn-concept-badge" class="px-2.5 py-0.5 rounded-lg bg-blue-900/80 border border-blue-600/60 text-blue-200 font-mono-code text-xs">
+                  Conceito: SELECT e FROM
+                </span>
+              </div>
+
+              <p id="vn-dialogue-text" class="text-slate-200 text-sm sm:text-base leading-relaxed">
+                Carregando história...
+              </p>
+
+              <!-- Objetivo Técnico Claro da Missão -->
+              <div class="mt-3 p-3 rounded-2xl bg-blue-950/90 border-l-4 border-yellow-400">
+                <span class="text-xs font-bold uppercase tracking-wider text-yellow-400 block">Objetivo Técnico da Missão:</span>
+                <p id="vn-objective-text" class="text-xs sm:text-sm text-white font-medium mt-0.5">
+                  ...
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TERMINAL SQL INTERATIVO -->
+        <div class="bg-[#050B14] border border-slate-700/90 rounded-3xl p-5 shadow-2xl flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+              <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+              <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+              <span class="ml-2 text-xs font-mono-code text-slate-400">sqlite3@technova-server:~#</span>
+            </div>
+            <span class="text-[11px] font-mono-code text-slate-500">Ctrl + Enter para executar</span>
+          </div>
+
+          <!-- Atalhos Rápidos de Palavras-Chave SQL -->
+          <div class="flex flex-wrap gap-1.5" id="sql-quick-buttons">
+            <button type="button" data-token="SELECT " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-blue-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">SELECT</button>
+            <button type="button" data-token="FROM " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-blue-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">FROM</button>
+            <button type="button" data-token="WHERE " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-blue-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">WHERE</button>
+            <button type="button" data-token="ORDER BY " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-blue-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">ORDER BY</button>
+            <button type="button" data-token="LIMIT " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-blue-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">LIMIT</button>
+            <button type="button" data-token="INSERT INTO " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-emerald-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">INSERT INTO</button>
+            <button type="button" data-token="UPDATE " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-amber-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">UPDATE</button>
+            <button type="button" data-token="DELETE FROM " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-rose-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">DELETE FROM</button>
+            <button type="button" data-token="INNER JOIN " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-purple-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">INNER JOIN</button>
+            <button type="button" data-token="GROUP BY " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-purple-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">GROUP BY</button>
+            <button type="button" data-token="HAVING " class="sql-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-900 text-purple-300 border border-slate-700 font-mono-code text-xs transition cursor-pointer">HAVING</button>
+          </div>
+
+          <!-- Editor de Comando SQL -->
+          <textarea id="sql-editor" rows="4" spellcheck="false"
+            placeholder="-- Digite seu comando SQL aqui (ex: SELECT nome, cargo FROM funcionarios;)"
+            class="w-full rounded-2xl bg-[#0B1220] border border-blue-900/80 focus:border-yellow-400 focus:outline-none p-3.5 text-emerald-300 font-mono-code text-sm sm:text-base resize-y"></textarea>
+
+          <!-- Caixa de Dica Progressiva (oculta inicialmente) -->
+          <div id="hint-box" class="hidden p-3.5 rounded-2xl bg-amber-950/60 border border-amber-500/60 text-amber-200 text-xs sm:text-sm">
+            <strong class="text-yellow-400">Dica do Sistema:</strong> <span id="hint-text"></span>
+          </div>
+
+          <!-- Botões de Ação do Terminal -->
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <button id="btn-run-sql" type="button"
+              class="flex-1 min-w-[200px] py-3 px-6 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.99] text-[#0F172A] font-black text-sm sm:text-base tracking-wide shadow-lg shadow-yellow-500/20 transition cursor-pointer flex items-center justify-center gap-2">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5v14l11-7z"/>
+              </svg>
+              EXECUTAR COMANDO
+            </button>
+
+            <button id="btn-hint" type="button"
+              class="py-3 px-4 rounded-2xl bg-blue-900/80 hover:bg-blue-800 border border-blue-600/70 text-yellow-300 font-bold text-xs sm:text-sm transition cursor-pointer">
+              DICA
+            </button>
+
+            <button id="btn-inspect-tables" type="button"
+              class="py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm transition cursor-pointer">
+              VER TABELAS
+            </button>
+          </div>
+        </div>
+
+        <!-- ÁREA DE SAÍDA / RESULTADO DA QUERY -->
+        <div class="bg-[#07101E]/95 border border-blue-800/70 rounded-3xl p-5 shadow-xl flex-1 flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold uppercase tracking-wider text-blue-300">Saída do Servidor & Resultados</span>
+            <button id="btn-clear-output" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">Limpar</button>
+          </div>
+
+          <div id="terminal-feedback" class="mb-3 text-sm">
+            <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-400 font-mono-code text-xs">
+              Aguardando execução de comando SQL...
+            </div>
+          </div>
+
+          <div id="terminal-table-output" class="overflow-x-auto max-h-64 rounded-xl">
+            <!-- Tabela HTML com resultados do SQLite aparece aqui -->
+          </div>
+        </div>
+      </div>
+
+      <!-- COLUNA DIREITA (5 cols): DICIONÁRIO DE DADOS / ESQUEMA DAS TABELAS -->
+      <aside class="lg:col-span-5 flex flex-col gap-4">
+        <div class="bg-[#07101E]/95 border border-blue-700/70 rounded-3xl p-5 shadow-xl sticky top-20">
+          <div class="flex items-center justify-between pb-3 border-b border-blue-800/60">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+                <svg class="w-5 h-5 text-yellow-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                  <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+                  <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+                </svg>
+                Esquema do Banco (TechNova)
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">Consulte os nomes exatos de tabelas e colunas</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-950 border border-emerald-700 text-emerald-300 font-mono-code text-[11px]">
+              FK: ON
+            </span>
+          </div>
+
+          <div class="mt-4 space-y-4">
+            <!-- Tabela 1: setores -->
+            <div class="rounded-2xl bg-[#0B192C] border border-blue-800/80 overflow-hidden">
+              <div class="px-3.5 py-2 bg-blue-950/90 border-b border-blue-800 flex items-center justify-between">
+                <span class="font-mono-code font-bold text-yellow-400 text-sm">setores</span>
+                <button type="button" data-quick-select="SELECT * FROM setores;" class="quick-view-btn text-[11px] px-2 py-0.5 rounded bg-blue-900 hover:bg-blue-800 text-blue-200 cursor-pointer">
+                  Ver dados
+                </button>
+              </div>
+              <ul class="divide-y divide-blue-900/40 text-xs font-mono-code">
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-white font-semibold">id_setor <span class="ml-1 px-1.5 py-0.5 rounded bg-yellow-400 text-slate-950 font-black text-[10px]">PK</span></span>
+                  <span class="text-slate-400">INTEGER</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">nome_setor</span>
+                  <span class="text-slate-400">TEXT</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">nivel_seguranca</span>
+                  <span class="text-slate-400">INTEGER</span>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Tabela 2: funcionarios -->
+            <div class="rounded-2xl bg-[#0B192C] border border-blue-800/80 overflow-hidden">
+              <div class="px-3.5 py-2 bg-blue-950/90 border-b border-blue-800 flex items-center justify-between">
+                <span class="font-mono-code font-bold text-yellow-400 text-sm">funcionarios</span>
+                <button type="button" data-quick-select="SELECT * FROM funcionarios;" class="quick-view-btn text-[11px] px-2 py-0.5 rounded bg-blue-900 hover:bg-blue-800 text-blue-200 cursor-pointer">
+                  Ver dados
+                </button>
+              </div>
+              <ul class="divide-y divide-blue-900/40 text-xs font-mono-code">
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-white font-semibold">id_func <span class="ml-1 px-1.5 py-0.5 rounded bg-yellow-400 text-slate-950 font-black text-[10px]">PK</span></span>
+                  <span class="text-slate-400">INTEGER</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">nome</span>
+                  <span class="text-slate-400">TEXT</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">cargo</span>
+                  <span class="text-slate-400">TEXT</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">salario</span>
+                  <span class="text-slate-400">REAL</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-white font-semibold">id_setor <span class="ml-1 px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-black text-[10px]">FK</span></span>
+                  <span class="text-slate-400">INTEGER → setores</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">status</span>
+                  <span class="text-slate-400">TEXT</span>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Tabela 3: logs_acesso -->
+            <div class="rounded-2xl bg-[#0B192C] border border-blue-800/80 overflow-hidden">
+              <div class="px-3.5 py-2 bg-blue-950/90 border-b border-blue-800 flex items-center justify-between">
+                <span class="font-mono-code font-bold text-yellow-400 text-sm">logs_acesso</span>
+                <button type="button" data-quick-select="SELECT * FROM logs_acesso;" class="quick-view-btn text-[11px] px-2 py-0.5 rounded bg-blue-900 hover:bg-blue-800 text-blue-200 cursor-pointer">
+                  Ver dados
+                </button>
+              </div>
+              <ul class="divide-y divide-blue-900/40 text-xs font-mono-code">
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-white font-semibold">id_log <span class="ml-1 px-1.5 py-0.5 rounded bg-yellow-400 text-slate-950 font-black text-[10px]">PK</span></span>
+                  <span class="text-slate-400">INTEGER</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-white font-semibold">id_func <span class="ml-1 px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-black text-[10px]">FK</span></span>
+                  <span class="text-slate-400">INTEGER → funcionarios</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">acao</span>
+                  <span class="text-slate-400">TEXT</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">horario</span>
+                  <span class="text-slate-400">TEXT</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">ip_origem</span>
+                  <span class="text-slate-400">TEXT</span>
+                </li>
+                <li class="px-3.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-200">suspeito</span>
+                  <span class="text-slate-400">INTEGER (0 ou 1)</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </section>
+
+  <!-- =====================================================================
+       5. MODAL DE TRANSIÇÃO ENTRE NÍVEIS E VITÓRIA FINAL
+  ====================================================================== -->
+  <div id="modal-overlay" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-xl w-full bg-[#07101E] border-2 border-yellow-400 rounded-3xl p-6 sm:p-8 text-center shadow-2xl">
+      <div id="modal-badge" class="inline-block px-4 py-1 rounded-full bg-yellow-400/20 border border-yellow-400 text-yellow-300 font-mono-code text-xs font-bold uppercase tracking-wider mb-3">
+        NÍVEL CONCLUÍDO
+      </div>
+      <h2 id="modal-title" class="text-2xl sm:text-3xl font-black text-white">
+        Nível 1 Concluído!
+      </h2>
+      <p id="modal-description" class="mt-3 text-slate-300 text-sm sm:text-base leading-relaxed">
+        Excelente trabalho investigativo!
+      </p>
+
+      <!-- Lista de conceitos dominados (exibida na transição e na vitória final) -->
+      <div id="modal-concepts-list" class="mt-5 text-left bg-[#0B192C] border border-blue-800 rounded-2xl p-4 max-h-60 overflow-y-auto space-y-1.5 text-xs sm:text-sm">
+      </div>
+
+      <div class="mt-7 flex flex-col sm:flex-row justify-center gap-3">
+        <button id="btn-modal-action" type="button"
+          class="py-3.5 px-8 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-black text-base tracking-wide shadow-lg transition cursor-pointer">
+          AVANÇAR PARA O PRÓXIMO NÍVEL
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       LÓGICA DO JOGO + SQLITE WEBASSEMBLY (SQL.JS)
+  ====================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. AVATARES SVG DOS PERSONAGENS DA VISUAL NOVEL
+    // =========================================================================
+    const AVATARS = {
+      helena: `
+        <svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" fill="#172554"/>
+          <circle cx="40" cy="31" r="15" fill="#FDBA74"/>
+          <path d="M23 30 C23 14, 57 14, 57 30 L59 46 L52 42 L52 28 L28 28 L28 42 L21 46 Z" fill="#1E293B"/>
+          <circle cx="35" cy="31" r="2" fill="#0F172A"/>
+          <circle cx="45" cy="31" r="2" fill="#0F172A"/>
+          <path d="M36 38 Q40 41 44 38" stroke="#9A3412" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <path d="M18 76 C18 56, 62 56, 62 76 Z" fill="#FACC15"/>
+          <path d="M34 56 L40 66 L46 56 Z" fill="#0F172A"/>
+        </svg>`,
+      marcos: `
+        <svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" fill="#0F172A"/>
+          <circle cx="40" cy="32" r="15" fill="#E2A76F"/>
+          <path d="M25 26 C25 14, 55 14, 55 26 L55 22 L25 22 Z" fill="#0F172A"/>
+          <rect x="29" y="28" width="9" height="5" rx="1.5" fill="none" stroke="#38BDF8" stroke-width="1.8"/>
+          <rect x="42" y="28" width="9" height="5" rx="1.5" fill="none" stroke="#38BDF8" stroke-width="1.8"/>
+          <line x1="38" y1="30" x2="42" y2="30" stroke="#38BDF8" stroke-width="1.8"/>
+          <path d="M36 39 L44 39" stroke="#7C2D12" stroke-width="2" stroke-linecap="round"/>
+          <path d="M16 76 C16 55, 64 55, 64 76 Z" fill="#1E3A8A"/>
+          <rect x="36" y="56" width="8" height="20" fill="#38BDF8"/>
+        </svg>`,
+      sentinel: `
+        <svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" fill="#050B14"/>
+          <rect x="20" y="18" width="40" height="36" rx="10" fill="#0B192C" stroke="#FACC15" stroke-width="2.5"/>
+          <circle cx="33" cy="34" r="4" fill="#34D399"/>
+          <circle cx="47" cy="34" r="4" fill="#34D399"/>
+          <rect x="31" y="44" width="18" height="3" rx="1.5" fill="#FACC15"/>
+          <line x1="40" y1="10" x2="40" y2="18" stroke="#FACC15" stroke-width="2.5"/>
+          <circle cx="40" cy="9" r="3" fill="#EF4444"/>
+          <path d="M24 62 L56 62 L60 76 L20 76 Z" fill="#1E3A8A"/>
+        </svg>`
+    };
+
+    // =========================================================================
+    // 2. DEFINIÇÃO DAS 12 MISSÕES (3 NÍVEIS x 4 CONCEITOS)
+    // =========================================================================
+    const MISSIONS = [
+      // ==================== NÍVEL 1: CONSULTAS E FILTROS (DQL) ====================
+      {
+        id: 1,
+        level: 1,
+        missionInLevel: 1,
+        speaker: "Diretora Helena",
+        avatar: "helena",
+        concept: "SELECT e FROM",
+        dialogue: "Bem-vindo(a) à TechNova Corp! Nosso sistema de monitoramento disparou um alerta crítico há poucos minutos. Antes de rastrear o invasor, precisamos mapear nossa equipe.",
+        objective: "Liste apenas as colunas nome e cargo de todos os registros da tabela funcionarios.",
+        hint: "Use SELECT nome, cargo FROM funcionarios;",
+        validate: (db, lastResult, userSql) => {
+          const sql = userSql.trim().toUpperCase();
+          if (!sql.startsWith("SELECT")) {
+            return { ok: false, msg: "Esta missão exige uma consulta de leitura iniciando com SELECT." };
+          }
+          if (!lastResult || lastResult.length === 0) {
+            return { ok: false, msg: "Nenhum resultado retornado. Verifique sua consulta SELECT." };
+          }
+          const cols = lastResult[0].columns.map(c => c.toLowerCase());
+          const rows = lastResult[0].values;
+          const expected = db.exec("SELECT nome, cargo FROM funcionarios;")[0].values;
+
+          if (cols.length !== 2 || cols[0] !== "nome" || cols[1] !== "cargo") {
+            return { ok: false, msg: `Colunas incorretas (${cols.join(", ")}). Selecione exatamente: nome, cargo.` };
+          }
+          if (rows.length !== expected.length) {
+            return { ok: false, msg: "Não filtre os registros ainda; precisamos listar todos os funcionários." };
+          }
+          return { ok: true, msg: "Perfeito! Equipe mapeada com sucesso usando SELECT e FROM." };
+        }
+      },
+      {
+        id: 2,
+        level: 1,
+        missionInLevel: 2,
+        speaker: "Chefe de Segurança Marcos",
+        avatar: "marcos",
+        concept: "WHERE e Operadores Relacionais",
+        dialogue: "Ótimo! Agora que temos a lista de funcionários, olhe para a tabela logs_acesso. A coluna suspeito marca com o número 1 todas as atividades anômalas detectadas pelo firewall.",
+        objective: "Consulte todas as colunas (*) da tabela logs_acesso onde suspeito seja igual a 1.",
+        hint: "Use SELECT * FROM logs_acesso WHERE suspeito = 1;",
+        validate: (db, lastResult, userSql) => {
+          const sql = userSql.trim().toUpperCase();
+          if (!sql.includes("WHERE")) {
+            return { ok: false, msg: "Você precisa filtrar os logs usando a cláusula WHERE." };
+          }
+          if (!lastResult || lastResult.length === 0) {
+            return { ok: false, msg: "A consulta não retornou linhas. Verifique a condição WHERE suspeito = 1." };
+          }
+          const cols = lastResult[0].columns.map(c => c.toLowerCase());
+          const rows = lastResult[0].values;
+          const expected = db.exec("SELECT * FROM logs_acesso WHERE suspeito = 1;")[0];
+
+          if (cols.length !== expected.columns.length) {
+            return { ok: false, msg: "Selecione todas as colunas da tabela usando SELECT * FROM logs_acesso..." };
+          }
+          if (JSON.stringify(rows) !== JSON.stringify(expected.values)) {
+            return { ok: false, msg: "Os registros retornados não correspondem aos logs com suspeito = 1." };
+          }
+          return { ok: true, msg: "Excelente! Isolamos os 3 registros suspeitos no servidor." };
+        }
+      },
+      {
+        id: 3,
+        level: 1,
+        missionInLevel: 3,
+        speaker: "Chefe de Segurança Marcos",
+        avatar: "marcos",
+        concept: "Operadores Lógicos (AND) e Filtro",
+        dialogue: "Os logs suspeitos apontam para credenciais ligadas ao setor 3 (Infraestrutura). Precisamos identificar quem está atualmente ativo nesse setor para verificar possíveis acessos indevidos.",
+        objective: "Consulte os dados da tabela funcionarios onde id_setor = 3 AND status = 'Ativo'.",
+        hint: "Use SELECT * FROM funcionarios WHERE id_setor = 3 AND status = 'Ativo';",
+        validate: (db, lastResult, userSql) => {
+          const sql = userSql.trim().toUpperCase();
+          if (!sql.includes("AND")) {
+            return { ok: false, msg: "Combine as duas condições utilizando o operador lógico AND." };
+          }
+          if (!lastResult || lastResult.length === 0) {
+            return { ok: false, msg: "Nenhum funcionário encontrado. Atenção às aspas simples em 'Ativo'." };
+          }
+          const rows = lastResult[0].values;
+          const expected = db.exec("SELECT * FROM funcionarios WHERE id_setor = 3 AND status = 'Ativo';")[0].values;
+          // Aceita tanto SELECT * quanto selecionar colunas que incluam id_func = 4 / Carlos Mendes
+          const hasCarlos = rows.some(r => r.includes("Carlos Mendes") || r.includes(4));
+          if (!hasCarlos || rows.length !== expected.length) {
+            return { ok: false, msg: "O resultado deve retornar apenas o funcionário ativo do setor 3 (Carlos Mendes)." };
+          }
+          return { ok: true, msg: "Alvo identificado! A conta de Carlos Mendes (id_func = 4) foi comprometida." };
+        }
+      },
+      {
+        id: 4,
+        level: 1,
+        missionInLevel: 4,
+        speaker: "IA Sentinel",
+        avatar: "sentinel",
+        concept: "ORDER BY e LIMIT",
+        dialogue: "ALERTA: O invasor está tentando apagar rastros neste exato momento! Precisamos visualizar imediatamente as 2 ações mais recentes registradas em logs_acesso.",
+        objective: "Liste os registros de logs_acesso ordenados por horario em ordem decrescente (DESC), limitando aos 2 primeiros resultados (LIMIT 2).",
+        hint: "Use SELECT * FROM logs_acesso ORDER BY horario DESC LIMIT 2;",
+        validate: (db, lastResult, userSql) => {
+          const sql = userSql.trim().toUpperCase();
+          if (!sql.includes("ORDER BY") || !sql.includes("DESC") || !sql.includes("LIMIT")) {
+            return { ok: false, msg: "Sua consulta deve conter ORDER BY horario DESC e LIMIT 2." };
+          }
+          if (!lastResult || lastResult.length === 0) {
+            return { ok: false, msg: "Nenhum log retornado." };
+          }
+          const rows = lastResult[0].values;
+          if (rows.length !== 2) {
+            return { ok: false, msg: `Você retornou ${rows.length} linhas. Use LIMIT 2 para pegar apenas os 2 mais recentes.` };
+          }
+          const expected = db.exec("SELECT * FROM logs_acesso ORDER BY horario DESC LIMIT 2;")[0].values;
+          if (JSON.stringify(rows[0]) !== JSON.stringify(expected[0])) {
+            return { ok: false, msg: "A ordenação não está decrescente pelo horário mais recente (DESC)." };
+          }
+          return { ok: true, msg: "Nível 1 concluído! Descobrimos a última ação do invasor às 23:58." };
+        }
+      },
+
+      // ==================== NÍVEL 2: MANIPULAÇÃO E INTEGRIDADE (DML) ====================
+      {
+        id: 5,
+        level: 2,
+        missionInLevel: 1,
+        speaker: "Diretora Helena",
+        avatar: "helena",
+        concept: "INSERT INTO e PRIMARY KEY",
+        dialogue: "Agora partimos para a contenção! Contratei um perito forense externo para auditar o banco de dados. Precisamos cadastrá-lo na tabela funcionarios com uma Chave Primária (id_func) exclusiva.",
+        objective: "Insira na tabela funcionarios o registro: id_func = 99, nome = 'Lucas Auditor', cargo = 'Perito', salario = 8500, id_setor = 1, status = 'Ativo'.",
+        hint: "Use INSERT INTO funcionarios (id_func, nome, cargo, salario, id_setor, status) VALUES (99, 'Lucas Auditor', 'Perito', 8500, 1, 'Ativo');",
+        validate: (db) => {
+          const check = db.exec("SELECT id_func, nome, cargo, salario, id_setor, status FROM funcionarios WHERE id_func = 99;");
+          if (!check.length || !check[0].values.length) {
+            return { ok: false, msg: "O registro com id_func = 99 ainda não foi inserido na tabela funcionarios." };
+          }
+          const row = check[0].values[0];
+          if (row[1] !== "Lucas Auditor" || row[2] !== "Perito" || Number(row[3]) !== 8500 || Number(row[4]) !== 1 || row[5] !== "Ativo") {
+            return { ok: false, msg: "Os valores inseridos para o id_func = 99 não batem exatamente com os dados solicitados." };
+          }
+          return { ok: true, msg: "Perito Lucas Auditor cadastrado com sucesso com Chave Primária 99!" };
+        }
+      },
+      {
+        id: 6,
+        level: 2,
+        missionInLevel: 2,
+        speaker: "Chefe de Segurança Marcos",
+        avatar: "marcos",
+        concept: "UPDATE com SET e WHERE",
+        dialogue: "O invasor continua usando as credenciais de Carlos Mendes (id_func = 4). Precisamos bloquear imediatamente essa conta sem afetar os demais funcionários da empresa!",
+        objective: "Atualize a tabela funcionarios definindo status = 'Bloqueado' apenas onde id_func = 4.",
+        hint: "Use UPDATE funcionarios SET status = 'Bloqueado' WHERE id_func = 4;",
+        validate: (db) => {
+          const target = db.exec("SELECT status FROM funcionarios WHERE id_func = 4;")[0].values[0][0];
+          const others = db.exec("SELECT COUNT(*) FROM funcionarios WHERE id_func != 4 AND status = 'Bloqueado';")[0].values[0][0];
+
+          if (others > 0) {
+            return { ok: false, msg: "Cuidado! Você bloqueou outros funcionários além do id_func = 4. Use WHERE id_func = 4!" };
+          }
+          if (target !== "Bloqueado") {
+            return { ok: false, msg: "O status do funcionário com id_func = 4 ainda não é 'Bloqueado'." };
+          }
+          return { ok: true, msg: "Conta comprometida (id_func = 4) bloqueada com segurança!" };
+        }
+      },
+      {
+        id: 7,
+        level: 2,
+        missionInLevel: 3,
+        speaker: "IA Sentinel",
+        avatar: "sentinel",
+        concept: "DELETE com WHERE",
+        dialogue: "Detecção concluída: antes de perder o acesso, o invasor inseriu um log falso de despiste com id_log = 105 na tabela logs_acesso para confundir a auditoria.",
+        objective: "Remova apenas o registro da tabela logs_acesso onde id_log = 105.",
+        hint: "Use DELETE FROM logs_acesso WHERE id_log = 105;",
+        validate: (db) => {
+          const exists = db.exec("SELECT COUNT(*) FROM logs_acesso WHERE id_log = 105;")[0].values[0][0];
+          const total = db.exec("SELECT COUNT(*) FROM logs_acesso;")[0].values[0][0];
+
+          if (total === 0) {
+            return { ok: false, msg: "Você apagou toda a tabela logs_acesso! Use DELETE FROM logs_acesso WHERE id_log = 105;" };
+          }
+          if (exists !== 0) {
+            return { ok: false, msg: "O registro com id_log = 105 ainda existe na tabela logs_acesso." };
+          }
+          return { ok: true, msg: "Log falso (id_log = 105) removido com precisão cirúrgica!" };
+        }
+      },
+      {
+        id: 8,
+        level: 2,
+        missionInLevel: 4,
+        speaker: "Diretora Helena",
+        avatar: "helena",
+        concept: "Integridade Referencial (FOREIGN KEY)",
+        dialogue: "Para oficializar a intervenção do nosso perito Lucas (id_func = 99), registre um log de auditoria em logs_acesso. Lembre-se: a Chave Estrangeira id_func exige um funcionário válido cadastrado!",
+        objective: "Insira em logs_acesso: id_log = 106, id_func = 99, acao = 'Auditoria Forense', horario = '23:59', ip_origem = '10.0.0.1', suspeito = 0.",
+        hint: "Use INSERT INTO logs_acesso (id_log, id_func, acao, horario, ip_origem, suspeito) VALUES (106, 99, 'Auditoria Forense', '23:59', '10.0.0.1', 0);",
+        validate: (db) => {
+          const check = db.exec("SELECT id_log, id_func, acao, horario, ip_origem, suspeito FROM logs_acesso WHERE id_log = 106;");
+          if (!check.length || !check[0].values.length) {
+            return { ok: false, msg: "O log 106 ainda não foi inserido em logs_acesso." };
+          }
+          const row = check[0].values[0];
+          if (Number(row[1]) !== 99 || row[2] !== "Auditoria Forense" || Number(row[5]) !== 0) {
+            return { ok: false, msg: "Verifique se id_func = 99, acao = 'Auditoria Forense' e suspeito = 0." };
+          }
+          return { ok: true, msg: "Nível 2 concluído! Integridade referencial respeitada e auditoria registrada." };
+        }
+      },
+
+      // ==================== NÍVEL 3: JUNÇÕES, AGREGAÇÃO E SUBCONSULTAS ====================
+      {
+        id: 9,
+        level: 3,
+        missionInLevel: 1,
+        speaker: "Chefe de Segurança Marcos",
+        avatar: "marcos",
+        concept: "INNER JOIN",
+        dialogue: "Chegamos ao nível final da investigação! Precisamos gerar um relatório cruzando as tabelas funcionarios e logs_acesso para ver o nome de quem executou cada ação suspeita.",
+        objective: "Use INNER JOIN entre funcionarios e logs_acesso para listar nome e acao onde suspeito = 1.",
+        hint: "Use SELECT funcionarios.nome, logs_acesso.acao FROM funcionarios INNER JOIN logs_acesso ON funcionarios.id_func = logs_acesso.id_func WHERE logs_acesso.suspeito = 1;",
+        validate: (db, lastResult, userSql) => {
+          const sql = userSql.trim().toUpperCase();
+          if (!sql.includes("JOIN")) {
+            return { ok: false, msg: "Utilize INNER JOIN para relacionar funcionarios e logs_acesso." };
+          }
+          if (!lastResult || lastResult.length === 0) {
+            return { ok: false, msg: "Nenhum resultado retornado pelo JOIN." };
+          }
+          const cols = lastResult[0].columns.map(c => c.toLowerCase());
+          const rows = lastResult[0].values;
+          const expected = db.exec("SELECT f.nome, l.acao FROM funcionarios f INNER JOIN logs_acesso l ON f.id_func = l.id_func WHERE l.suspeito = 1;")[0].values;
+
+          if (cols.length !== 2 || !cols.includes("nome") || !cols.includes("acao")) {
+            return { ok: false, msg: "Selecione exatamente duas colunas: nome e acao." };
+          }
+          if (JSON.stringify(rows) !== JSON.stringify(expected)) {
+            return { ok: false, msg: "Os dados retornados não correspondem aos logs com suspeito = 1." };
+          }
+          return { ok: true, msg: "Relatório cruzado com sucesso via INNER JOIN!" };
+        }
+      },
+      {
+        id: 10,
+        level: 3,
+        missionInLevel: 2,
+        speaker: "Diretora Helena",
+        avatar: "helena",
+        concept: "Funções de Agregação (COUNT)",
+        dialogue: "O conselho administrativo pediu um indicador numérico exato de quantos incidentes suspeitos permanecem registrados no sistema após a limpeza do log falso.",
+        objective: "Conte o total de registros em logs_acesso onde suspeito = 1 utilizando COUNT(*).",
+        hint: "Use SELECT COUNT(*) FROM logs_acesso WHERE suspeito = 1;",
+        validate: (db, lastResult, userSql) => {
+          const sql = userSql.trim().toUpperCase();
+          if (!sql.includes("COUNT")) {
+            return { ok: false, msg: "Utilize a função de agregação COUNT(*) na consulta." };
+          }
+          if (!lastResult || lastResult.length === 0) {
+            return { ok: false, msg: "Nenhum resultado retornado." };
+          }
+          const val = Number(lastResult[0].values[0][0]);
+          const expected = Number(db.exec("SELECT COUNT(*) FROM logs_acesso WHERE suspeito = 1;")[0].values[0][0]);
+          if (val !== expected) {
+            return { ok: false, msg: `Contagem incorreta (${val}). Filtre com WHERE suspeito = 1.` };
+          }
+          return { ok: true, msg: `Total confirmado: ${expected} incidentes suspeitos contabilizados com COUNT(*)!` };
+        }
+      },
+      {
+        id: 11,
+        level: 3,
+        missionInLevel: 3,
+        speaker: "IA Sentinel",
+        avatar: "sentinel",
+        concept: "GROUP BY e HAVING",
+        dialogue: "Para reforçar a autenticação em dois fatores, a diretoria quer identificar apenas os setores que possuem mais de 1 funcionário cadastrado no banco.",
+        objective: "Agrupe funcionarios por id_setor exibindo id_setor e COUNT(*), filtrando apenas grupos com COUNT(*) > 1 usando HAVING.",
+        hint: "Use SELECT id_setor, COUNT(*) FROM funcionarios GROUP BY id_setor HAVING COUNT(*) > 1;",
+        validate: (db, lastResult, userSql) => {
+          const sql = userSql.trim().toUpperCase();
+          if (!sql.includes("GROUP BY") || !sql.includes("HAVING")) {
+            return { ok: false, msg: "Utilize GROUP BY id_setor combinado com HAVING COUNT(*) > 1." };
+          }
+          if (!lastResult || lastResult.length === 0) {
+            return { ok: false, msg: "Nenhum grupo retornado." };
+          }
+          const rows = lastResult[0].values;
+          const expected = db.exec("SELECT id_setor, COUNT(*) FROM funcionarios GROUP BY id_setor HAVING COUNT(*) > 1;")[0].values;
+          if (JSON.stringify(rows) !== JSON.stringify(expected)) {
+            return { ok: false, msg: "Verifique o agrupamento por id_setor e a condição HAVING COUNT(*) > 1." };
+          }
+          return { ok: true, msg: "Setores críticos agrupados e filtrados com GROUP BY e HAVING!" };
+        }
+      },
+      {
+        id: 12,
+        level: 3,
+        missionInLevel: 4,
+        speaker: "Diretora Helena",
+        avatar: "helena",
+        concept: "Subconsulta (Subquery com IN)",
+        dialogue: "Missão final! Rastreamos o IP externo malicioso '192.168.0.66'. Use uma subconsulta para descobrir o nome do(s) funcionário(s) cujo id_func aparece nos logs vindos desse IP!",
+        objective: "Consulte o nome na tabela funcionarios onde id_func esteja IN (subconsulta selecionando id_func de logs_acesso com ip_origem = '192.168.0.66').",
+        hint: "Use SELECT nome FROM funcionarios WHERE id_func IN (SELECT id_func FROM logs_acesso WHERE ip_origem = '192.168.0.66');",
+        validate: (db, lastResult, userSql) => {
+          const sql = userSql.trim().toUpperCase();
+          const selectCount = (sql.match(/SELECT/g) || []).length;
+          if (selectCount < 2 || !sql.includes("IN")) {
+            return { ok: false, msg: "Utilize uma subconsulta (um SELECT dentro de outro SELECT) com o operador IN." };
+          }
+          if (!lastResult || lastResult.length === 0) {
+            return { ok: false, msg: "Nenhum funcionário retornado pela subconsulta." };
+          }
+          const cols = lastResult[0].columns.map(c => c.toLowerCase());
+          const rows = lastResult[0].values;
+          const expected = db.exec("SELECT nome FROM funcionarios WHERE id_func IN (SELECT id_func FROM logs_acesso WHERE ip_origem = '192.168.0.66');")[0].values;
+
+          if (cols.length !== 1 || cols[0] !== "nome") {
+            return { ok: false, msg: "Selecione apenas a coluna nome na consulta principal." };
+          }
+          if (JSON.stringify(rows) !== JSON.stringify(expected)) {
+            return { ok: false, msg: "O resultado não corresponde aos funcionários ligados ao IP '192.168.0.66'." };
+          }
+          return { ok: true, msg: "OPERAÇÃO CONCLUÍDA! Você dominou todos os 12 conceitos de Banco de Dados!" };
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 3. ESTADO GLOBAL DA APLICAÇÃO
+    // =========================================================================
+    let SQL = null;
+    let db = null;
+    let currentMissionIndex = 0;
+    let integrity = 100;
+    let previousScreenBeforeManual = "screen-menu";
+    let splashDismissed = false;
+
+    // =========================================================================
+    // 4. INICIALIZAÇÃO DO MOTOR SQLITE (SQL.JS) E BANCO TECHNOVA CORP
+    // =========================================================================
+    async function initDatabaseEngine() {
+      const badge = document.getElementById("sqlite-status-badge");
+      try {
+        SQL = await initSqlJs({
+          locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+        });
+        resetDatabase();
+        if (badge) {
+          badge.textContent = "SQLite WebAssembly Pronto ✓";
+          badge.classList.remove("text-slate-500");
+          badge.classList.add("text-emerald-400");
+        }
+      } catch (err) {
+        console.error("Erro ao carregar sql.js:", err);
+        if (badge) {
+          badge.textContent = "Erro ao iniciar SQLite. Recarregue a página.";
+          badge.classList.add("text-rose-400");
+        }
+      }
+    }
+
+    function resetDatabase() {
+      if (!SQL) return;
+      db = new SQL.Database();
+      // Ativa validação real de Chaves Estrangeiras no SQLite
+      db.run("PRAGMA foreign_keys = ON;");
+
+      // Criação das 3 tabelas temáticas da TechNova Corp
+      db.run(`
+        CREATE TABLE setores (
+          id_setor INTEGER PRIMARY KEY,
+          nome_setor TEXT NOT NULL,
+          nivel_seguranca INTEGER NOT NULL
+        );
+
+        CREATE TABLE funcionarios (
+          id_func INTEGER PRIMARY KEY,
+          nome TEXT NOT NULL,
+          cargo TEXT NOT NULL,
+          salario REAL NOT NULL,
+          id_setor INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          FOREIGN KEY (id_setor) REFERENCES setores(id_setor)
+        );
+
+        CREATE TABLE logs_acesso (
+          id_log INTEGER PRIMARY KEY,
+          id_func INTEGER NOT NULL,
+          acao TEXT NOT NULL,
+          horario TEXT NOT NULL,
+          ip_origem TEXT NOT NULL,
+          suspeito INTEGER NOT NULL,
+          FOREIGN KEY (id_func) REFERENCES funcionarios(id_func)
+        );
+      `);
+
+      // Inserção dos dados iniciais
+      db.run(`
+        INSERT INTO setores (id_setor, nome_setor, nivel_seguranca) VALUES
+          (1, 'Seguranca Cibernetica', 5),
+          (2, 'Desenvolvimento', 3),
+          (3, 'Infraestrutura', 4);
+
+        INSERT INTO funcionarios (id_func, nome, cargo, salario, id_setor, status) VALUES
+          (1, 'Helena Silva', 'Diretora de TI', 14500, 1, 'Ativo'),
+          (2, 'Marcos Oliveira', 'Chefe de Seguranca', 11200, 1, 'Ativo'),
+          (3, 'Ana Costa', 'Engenheira de Dados', 9400, 2, 'Ativo'),
+          (4, 'Carlos Mendes', 'Analista de Redes', 7800, 3, 'Ativo'),
+          (5, 'Rafael Souza', 'Tecnico Suporte', 4600, 3, 'Inativo');
+
+        INSERT INTO logs_acesso (id_log, id_func, acao, horario, ip_origem, suspeito) VALUES
+          (101, 1, 'Login Painel Admin', '08:15', '10.0.0.12', 0),
+          (102, 3, 'Backup Tabela Clientes', '14:30', '10.0.0.25', 0),
+          (103, 4, 'Exportacao Massiva Dados', '23:41', '192.168.0.66', 1),
+          (104, 4, 'Tentativa Escalonamento Root', '23:55', '192.168.0.66', 1),
+          (105, 4, 'Limpeza Rastro Firewall', '23:58', '192.168.0.66', 1);
+      `);
+    }
+
+    // =========================================================================
+    // 5. NAVEGAÇÃO ENTRE TELAS (SPLASH -> MENU -> MANUAL / JOGO)
+    // =========================================================================
+    function showScreen(screenId) {
+      ["screen-splash", "screen-menu", "screen-manual", "screen-game"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.classList.add("hidden");
+          el.classList.remove("flex");
+        }
+      });
+      const target = document.getElementById(screenId);
+      if (target) {
+        target.classList.remove("hidden");
+        target.classList.add("flex");
+      }
+    }
+
+    function dismissSplashScreen() {
+      if (splashDismissed) return;
+      splashDismissed = true;
+      const splash = document.getElementById("screen-splash");
+      splash.style.opacity = "0";
+      setTimeout(() => {
+        showScreen("screen-menu");
+      }, 450);
+    }
+
+    // Qualquer tecla ou clique na tela preta inicial vai para o Menu Principal
+    window.addEventListener("keydown", () => {
+      if (!splashDismissed) {
+        dismissSplashScreen();
+      }
+    });
+    document.getElementById("screen-splash").addEventListener("click", dismissSplashScreen);
+
+    // Botões do Menu Principal
+    document.getElementById("btn-menu-play").addEventListener("click", () => {
+      startNewGame();
+    });
+
+    document.getElementById("btn-menu-manual").addEventListener("click", () => {
+      previousScreenBeforeManual = "screen-menu";
+      showScreen("screen-manual");
+    });
+
+    // Botão Voltar do Manual
+    document.getElementById("btn-manual-back").addEventListener("click", () => {
+      showScreen(previousScreenBeforeManual);
+    });
+
+    // Botões da Barra Superior do Jogo
+    document.getElementById("btn-game-manual").addEventListener("click", () => {
+      previousScreenBeforeManual = "screen-game";
+      showScreen("screen-manual");
+    });
+
+    document.getElementById("btn-game-menu").addEventListener("click", () => {
+      showScreen("screen-menu");
+    });
+
+    // =========================================================================
+    // 6. CONTROLE DA CAMPANHA E RENDERIZAÇÃO DA MISSÃO ATUAL
+    // =========================================================================
+    function startNewGame() {
+      resetDatabase();
+      currentMissionIndex = 0;
+      integrity = 100;
+      updateIntegrityUI();
+      showScreen("screen-game");
+      loadMission(0);
+    }
+
+    function updateIntegrityUI() {
+      const bar = document.getElementById("hud-integrity-bar");
+      const text = document.getElementById("hud-integrity-text");
+      bar.style.width = `${integrity}%`;
+      text.textContent = `${integrity}%`;
+
+      bar.classList.remove("bg-emerald-400", "bg-amber-400", "bg-rose-500");
+      text.classList.remove("text-emerald-400", "text-amber-400", "text-rose-400");
+
+      if (integrity > 60) {
+        bar.classList.add("bg-emerald-400");
+        text.classList.add("text-emerald-400");
+      } else if (integrity > 30) {
+        bar.classList.add("bg-amber-400");
+        text.classList.add("text-amber-400");
+      } else {
+        bar.classList.add("bg-rose-500");
+        text.classList.add("text-rose-400");
+      }
+    }
+
+    function loadMission(index) {
+      const m = MISSIONS[index];
+      if (!m) return;
+
+      document.getElementById("hud-level").textContent = m.level;
+      document.getElementById("hud-mission").textContent = m.missionInLevel;
+      document.getElementById("vn-speaker-name").textContent = m.speaker;
+      document.getElementById("vn-concept-badge").textContent = `Conceito: ${m.concept}`;
+      document.getElementById("vn-dialogue-text").textContent = m.dialogue;
+      document.getElementById("vn-objective-text").textContent = m.objective;
+      document.getElementById("vn-avatar-container").innerHTML = AVATARS[m.avatar] || AVATARS.helena;
+
+      // Reseta dica e editor
+      const hintBox = document.getElementById("hint-box");
+      hintBox.classList.add("hidden");
+      document.getElementById("hint-text").textContent = m.hint;
+      document.getElementById("sql-editor").value = "";
+      document.getElementById("sql-editor").focus();
+    }
+
+    // =========================================================================
+    // 7. EXECUÇÃO DE SQL NO SQLITE REAL E RENDERIZAÇÃO DE TABELAS
+    // =========================================================================
+    function renderResultTables(results) {
+      const container = document.getElementById("terminal-table-output");
+      if (!results || results.length === 0) {
+        container.innerHTML = "";
+        return;
+      }
+
+      let html = "";
+      results.forEach(res => {
+        html += `<table class="w-full text-left border-collapse font-mono-code text-xs mb-3">
+          <thead>
+            <tr class="bg-blue-950 text-yellow-300 border-b border-blue-700">
+              ${res.columns.map(col => `<th class="py-2 px-3 font-bold">${escapeHtml(col)}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800 bg-[#0B1220]">`;
+
+        res.values.forEach(row => {
+          html += `<tr class="hover:bg-blue-950/40">
+            ${row.map(val => `<td class="py-2 px-3 text-slate-200">${val === null ? '<span class="text-slate-500">NULL</span>' : escapeHtml(String(val))}</td>`).join("")}
+          </tr>`;
+        });
+
+        html += `</tbody></table>`;
+      });
+      container.innerHTML = html;
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showFeedback(type, message) {
+      const feedback = document.getElementById("terminal-feedback");
+      const styles = {
+        success: "bg-emerald-950/80 border-emerald-500 text-emerald-200",
+        error: "bg-rose-950/80 border-rose-500 text-rose-200",
+        info: "bg-blue-950/80 border-blue-500 text-blue-200"
+      };
+      const titles = {
+        success: "SUCESSO • MISSÃO CUMPRIDA:",
+        error: "ERRO SQL / VALIDAÇÃO:",
+        info: "INSPEÇÃO DO BANCO:"
+      };
+      feedback.innerHTML = `
+        <div class="p-3.5 rounded-2xl border ${styles[type]} font-mono-code text-xs sm:text-sm">
+          <strong class="block mb-1">${titles[type]}</strong>
+          <span>${escapeHtml(message)}</span>
+        </div>
+      `;
+    }
+
+    function executePlayerSQL() {
+      if (!db) {
+        showFeedback("error", "O motor SQLite ainda está carregando. Aguarde um instante.");
+        return;
+      }
+
+      const editor = document.getElementById("sql-editor");
+      const rawSql = editor.value.trim();
+
+      if (!rawSql) {
+        showFeedback("error", "Digite um comando SQL antes de executar.");
+        return;
+      }
+
+      // Bloqueia comandos destrutivos de esquema (DROP/ALTER) para preservar as 3 tabelas do jogo
+      const upperSql = rawSql.toUpperCase();
+      if (upperSql.includes("DROP ") || upperSql.includes("ALTER ") || upperSql.includes("TRUNCATE ")) {
+        penalizeIntegrity();
+        showFeedback("error", "Comando bloqueado pela política de segurança: não destrua a estrutura das tabelas.");
+        return;
+      }
+
+      let execResults = null;
+      try {
+        execResults = db.exec(rawSql);
+      } catch (sqliteError) {
+        // Exibe o erro real do SQLite conforme exigido no manual
+        penalizeIntegrity();
+        renderResultTables(null);
+        showFeedback("error", `SQLite Error: ${sqliteError.message}`);
+        return;
+      }
+
+      // Renderiza o resultado se o comando retornou linhas (SELECT)
+      renderResultTables(execResults);
+
+      // Valida contra a missão atual
+      const mission = MISSIONS[currentMissionIndex];
+      const check = mission.validate(db, execResults, rawSql);
+
+      if (check.ok) {
+        showFeedback("success", check.msg);
+        advanceMissionAfterDelay();
+      } else {
+        penalizeIntegrity();
+        showFeedback("error", check.msg);
+      }
+    }
+
+    function penalizeIntegrity() {
+      integrity = Math.max(0, integrity - 10);
+      if (integrity === 0) {
+        // Restaura automaticamente conforme descrito no manual para o jogador nunca travar
+        integrity = 100;
+        showFeedback("info", "Integridade chegou a 0%! Backup automático restaurado para 100%. Continue tentando!");
+      }
+      updateIntegrityUI();
+    }
+
+    function advanceMissionAfterDelay() {
+      const runBtn = document.getElementById("btn-run-sql");
+      runBtn.disabled = true;
+      runBtn.classList.add("opacity-60");
+
+      setTimeout(() => {
+        runBtn.disabled = false;
+        runBtn.classList.remove("opacity-60");
+
+        const finishedMission = MISSIONS[currentMissionIndex];
+        currentMissionIndex++;
+
+        // Verifica se concluiu o jogo inteiro (12 missões)
+        if (currentMissionIndex >= MISSIONS.length) {
+          openVictoryModal();
+          return;
+        }
+
+        const nextMission = MISSIONS[currentMissionIndex];
+        // Verifica se mudou de nível (ex: Nível 1 -> 2 ou Nível 2 -> 3)
+        if (nextMission.level > finishedMission.level) {
+          openLevelTransitionModal(finishedMission.level, nextMission.level);
+        }
+
+        loadMission(currentMissionIndex);
+      }, 1350);
+    }
+
+    // =========================================================================
+    // 8. MODAIS DE TRANSIÇÃO DE NÍVEL E VITÓRIA FINAL
+    // =========================================================================
+    function openLevelTransitionModal(completedLevel, nextLevel) {
+      const overlay = document.getElementById("modal-overlay");
+      const badge = document.getElementById("modal-badge");
+      const title = document.getElementById("modal-title");
+      const desc = document.getElementById("modal-description");
+      const list = document.getElementById("modal-concepts-list");
+      const btn = document.getElementById("btn-modal-action");
+
+      const levelMissions = MISSIONS.filter(m => m.level === completedLevel);
+      const levelTitles = {
+        1: "Consultas e Filtros (DQL)",
+        2: "Manipulação de Dados e Integridade (DML)",
+        3: "SQL Avançado (JOIN, Agregação e Subconsultas)"
+      };
+
+      badge.textContent = `NÍVEL ${completedLevel} CONCLUÍDO`;
+      title.textContent = `Desbloqueando Nível ${nextLevel}!`;
+      desc.textContent = `Você dominou todos os 4 conceitos de ${levelTitles[completedLevel]}. Prepare-se para os desafios de ${levelTitles[nextLevel]}!`;
+
+      list.innerHTML = levelMissions.map(m => `
+        <div class="flex items-center gap-2 text-emerald-300">
+          <span>✓</span>
+          <span><strong>Missão ${m.id}:</strong> ${m.concept}</span>
+        </div>
+      `).join("");
+
+      btn.textContent = `INICIAR NÍVEL ${nextLevel}`;
+      btn.onclick = () => {
+        overlay.classList.add("hidden");
+      };
+
+      overlay.classList.remove("hidden");
+    }
+
+    function openVictoryModal() {
+      const overlay = document.getElementById("modal-overlay");
+      const badge = document.getElementById("modal-badge");
+      const title = document.getElementById("modal-title");
+      const desc = document.getElementById("modal-description");
+      const list = document.getElementById("modal-concepts-list");
+      const btn = document.getElementById("btn-modal-action");
+
+      badge.textContent = "MISSÃO CUMPRIDA • 100% CONCLUÍDO";
+      title.textContent = "Servidor TechNova Protegido!";
+      desc.textContent = "Parabéns, Analista! Você concluiu todos os 3 níveis e aplicou na prática os 12 conceitos fundamentais de Banco de Dados II:";
+
+      list.innerHTML = MISSIONS.map(m => `
+        <div class="flex items-center justify-between gap-2 text-slate-200 border-b border-blue-900/40 pb-1">
+          <span><strong class="text-yellow-400">N${m.level}.M${m.missionInLevel}:</strong> ${m.concept}</span>
+          <span class="text-emerald-400 font-bold">✓</span>
+        </div>
+      `).join("");
+
+      btn.textContent = "VOLTAR AO MENU PRINCIPAL";
+      btn.onclick = () => {
+        overlay.classList.add("hidden");
+        showScreen("screen-menu");
+      };
+
+      overlay.classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // 9. EVENTOS DO TERMINAL (ATALHOS, DICA, VER TABELAS, CTRL+ENTER)
+    // =========================================================================
+    document.getElementById("btn-run-sql").addEventListener("click", executePlayerSQL);
+
+    document.getElementById("sql-editor").addEventListener("keydown", e => {
+      if (e.ctrlKey && e.key === "Enter") {
+        e.preventDefault();
+        executePlayerSQL();
+      }
+    });
+
+    document.getElementById("btn-hint").addEventListener("click", () => {
+      const hintBox = document.getElementById("hint-box");
+      hintBox.classList.toggle("hidden");
+    });
+
+    document.getElementById("btn-clear-output").addEventListener("click", () => {
+      document.getElementById("terminal-table-output").innerHTML = "";
+      document.getElementById("terminal-feedback").innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-400 font-mono-code text-xs">
+          Saída limpa. Aguardando próximo comando...
+        </div>`;
+    });
+
+    // Inspecionar rapidamente todas as tabelas sem alterar progresso
+    document.getElementById("btn-inspect-tables").addEventListener("click", () => {
+      if (!db) return;
+      try {
+        const res = db.exec(`
+          SELECT * FROM setores;
+          SELECT * FROM funcionarios;
+          SELECT * FROM logs_acesso;
+        `);
+        showFeedback("info", "Exibindo registros atuais das tabelas: setores, funcionarios e logs_acesso.");
+        renderResultTables(res);
+      } catch (e) {
+        showFeedback("error", e.message);
+      }
+    });
+
+    // Botões "Ver dados" individuais no esquema à direita
+    document.querySelectorAll(".quick-view-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (!db) return;
+        const query = btn.getAttribute("data-quick-select");
+        const res = db.exec(query);
+        showFeedback("info", `Consulta rápida executada: ${query}`);
+        renderResultTables(res);
+      });
+    });
+
+    // Chips de palavras-chave SQL inserem texto na posição do cursor
+    document.querySelectorAll(".sql-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        const token = chip.getAttribute("data-token");
+        const editor = document.getElementById("sql-editor");
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const text = editor.value;
+        editor.value = text.substring(0, start) + token + text.substring(end);
+        editor.focus();
+        editor.selectionStart = editor.selectionEnd = start + token.length;
+      });
+    });
+
+    // Inicia o motor SQLite assim que a página carregar
+    window.addEventListener("load", initDatabaseEngine);
+  </script>
+</body>
+</html>
